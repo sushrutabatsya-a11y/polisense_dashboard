@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PoliSense: Votes and Bets</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Styles are the same -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap');
+        body { font-family: 'Poppins', sans-serif; background-color: #f0f2f5; color: #333; margin: 20px; }
+        .dashboard-container { max-width: 800px; margin: auto; }
+        .header { display: flex; justify-content: space-between; align-items: center; background: #fff; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); padding: 15px 25px; margin-bottom: 20px; }
+        h1 { margin: 0; font-size: 24px; color: #0056b3; }
+        .username { font-weight: bold; }
+        .points { color: #28a745; font-weight: bold; font-size: 18px; }
+        .betting-card { background: #fff; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); padding: 25px; margin-bottom: 20px; }
+        h2 { margin-top: 0; font-size: 20px; }
+        .countdown { font-size: 14px; color: #dc3545; font-weight: 600; margin-bottom: 10px; }
+        .briefing-toggle-btn { background: none; border: none; color: #007bff; cursor: pointer; padding: 5px 0; font-size: 14px; margin-bottom: 15px; }
+        .briefing-content { max-height: 0; overflow: hidden; transition: max-height 0.5s ease-in-out; }
+        .briefing-content.expanded { max-height: 600px; }
+        h3 { font-size: 16px; color: #333; border-bottom: 2px solid #007bff; padding-bottom: 5px; margin-top: 10px; }
+        p { font-size: 14px; line-height: 1.6; color: #555; }
+        .propositions { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin: 20px 0; }
+        .proposition-label { padding: 15px; border: 2px solid #ddd; border-radius: 8px; cursor: pointer; transition: all 0.2s; text-align: center;}
+        .proposition-label input { display: none; }
+        .proposition-label:has(input:checked) { border-color: #007bff; background-color: #f0f8ff; }
+        .payoff { font-size: 12px; color: #28a745; font-weight: bold; }
+        .bet-amount-selector { margin: 20px 0; }
+        label { font-weight: 600; display: block; margin-bottom: 10px; }
+        .bet-buttons { display: flex; gap: 10px; }
+        .bet-btn { flex-grow: 1; padding: 10px; font-size: 16px; border: 2px solid #ccc; border-radius: 8px; background-color: #fff; cursor: pointer; transition: all 0.2s; }
+        .bet-btn.selected { border-color: #007bff; background-color: #007bff; color: white; }
+        .bet-btn:disabled { background-color: #e9ecef; color: #adb5bd; cursor: not-allowed; border-color: #dee2e6;}
+        .place-bet-btn { background-color: #28a745; color: white; border: none; padding: 12px 20px; border-radius: 8px; cursor: pointer; font-size: 16px; width: 100%; transition: background-color 0.3s; font-weight: 600; margin-top: 10px;}
+        .place-bet-btn:disabled { background-color: #ccc; cursor: not-allowed; }
+        .visualization-card { background: #fff; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); padding: 25px; }
+        .total-pool { text-align: center; font-size: 1.5em; font-weight: bold; margin-bottom: 15px; }
+        .total-pool span { color: #0056b3; }
+    </style>
+</head>
+<body>
+    <!-- HTML is the same -->
+    <div class="dashboard-container"><div class="header"><h1>PoliSense</h1><div class="user-info"><div id="username-display">Guest</div><div>Points: <span id="user-points" class="points">10</span></div></div></div><div class="betting-card"><h2>Will 'Terrorism' find a mention in the SCO joint statement?</h2><div id="countdown-timer"></div><button id="briefing-toggle-btn" class="briefing-toggle-btn">Read Geopolitical Briefing ▼</button><div id="briefing-content" class="briefing-content"><h3>The Shanghai Cooperation Organization (SCO)</h3><p>The upcoming SCO summit will be hosted by China...</p></div><div class="propositions"><label class="proposition-label"><input type="radio" name="proposition" value="yes" checked> Yes<div class="payoff" id="payoff-yes"></div></label><label class="proposition-label"><input type="radio" name="proposition" value="no"> No<div class="payoff" id="payoff-no"></div></label></div><div class="bet-amount-selector"><label>Select Bet Amount:</label><div class="bet-buttons"><button class="bet-btn" data-value="5">5</button><button class="bet-btn" data-value="6">6</button><button class="bet-btn" data-value="8">8</button><button class="bet-btn" data-value="10">10</button></div></div><button id="place-bet-btn" class="place-bet-btn"></button></div><div class="visualization-card"><div class="total-pool">Total Pool: <span id="total-pool-display">0</span> Points</div><canvas id="betting-chart"></canvas></div></div>
+
+    <script>
+        // --- SCRIPT MODIFICATION IS IN placeBet FUNCTION ---
+        const currentUser = JSON.parse(localStorage.getItem('polisense_currentUser'));
+        if (!currentUser) window.location.href = 'index.html';
+        const allUserPoints = JSON.parse(localStorage.getItem('polisense_user_points')) || {};
+        let userPoints = allUserPoints[currentUser.email];
+        const savedBets = JSON.parse(localStorage.getItem('polisense_betting_pool'));
+        let bettingData = savedBets || { yes: 0, no: 0 }; 
+        let selectedBetAmount = 5;
+        const allowedBetAmounts = [5, 6, 8, 10];
+        const usernameDisplay = document.getElementById('username-display');
+        const userPointsDisplay = document.getElementById('user-points');
+        const placeBetButton = document.getElementById('place-bet-btn');
+        const totalPoolDisplay = document.getElementById('total-pool-display');
+        const payoffYesDisplay = document.getElementById('payoff-yes');
+        const payoffNoDisplay = document.getElementById('payoff-no');
+        const betAmountButtons = document.querySelectorAll('.bet-btn');
+        const briefingToggleBtn = document.getElementById('briefing-toggle-btn');
+        const briefingContent = document.getElementById('briefing-content');
+        usernameDisplay.textContent = currentUser.name;
+        startCountdown();
+        const ctx = document.getElementById('betting-chart').getContext('2d');
+        const bettingChart = new Chart(ctx, { type: 'bar', data: { labels: ['Yes', 'No'], datasets: [{ data: [], backgroundColor: ['rgba(75, 192, 192, 0.5)', 'rgba(255, 99, 132, 0.5)'] }] }, options: { plugins: { legend: { display: false } } } });
+        betAmountButtons.forEach(button => { button.addEventListener('click', () => { selectedBetAmount = parseInt(button.dataset.value); updateAllUI(); }); });
+        briefingToggleBtn.addEventListener('click', () => { const isExpanded = briefingContent.classList.toggle('expanded'); briefingToggleBtn.textContent = isExpanded ? 'Hide Geopolitical Briefing ▲' : 'Read Geopolitical Briefing ▼'; });
+        document.querySelectorAll('input[name="proposition"]').forEach(radio => radio.addEventListener('change', updateAllUI));
+        placeBetButton.addEventListener('click', placeBet);
+        
+        function placeBet() {
+            const betAmount = selectedBetAmount;
+            const selectedProposition = document.querySelector('input[name="proposition"]:checked').value;
+            if (betAmount <= 0 || betAmount > userPoints) return;
+            const totalPool = bettingData.yes + bettingData.no;
+            const sidePool = bettingData[selectedProposition];
+            const oddsAtTimeOfBet = (totalPool + betAmount) / (sidePool + betAmount);
+            
+            // --- LOGIC CHANGE IS HERE ---
+            // 1. Update points *before* creating the history record
+            userPoints -= betAmount;
+            bettingData[selectedProposition] += betAmount;
+
+            const allUserPoints = JSON.parse(localStorage.getItem('polisense_user_points')) || {};
+            allUserPoints[currentUser.email] = userPoints;
+            
+            const betHistory = JSON.parse(localStorage.getItem('polisense_bet_history')) || [];
+            
+            // 2. Add the user's NEW point balance to the bet record
+            betHistory.push({ 
+                name: currentUser.name, 
+                email: currentUser.email, 
+                amount: betAmount, 
+                proposition: selectedProposition, 
+                odds: oddsAtTimeOfBet.toFixed(2),
+                pointsRemaining: userPoints // This is the new, crucial piece of data
+            });
+
+            // 3. Save everything back to storage
+            localStorage.setItem('polisense_user_points', JSON.stringify(allUserPoints));
+            localStorage.setItem('polisense_betting_pool', JSON.stringify(bettingData));
+            localStorage.setItem('polisense_bet_history', JSON.stringify(betHistory));
+            
+            updateAllUI();
+        }
+
+        function updateAllUI() {
+            const totalPool = bettingData.yes + bettingData.no;
+            const calculatePayoff = (sidePool, total) => { if (total === 0 || sidePool === 0) return "N/A"; return `x${(total / sidePool).toFixed(2)}`; };
+            payoffYesDisplay.textContent = `Current Payoff: ${calculatePayoff(bettingData.yes, totalPool)}`;
+            payoffNoDisplay.textContent = `Current Payoff: ${calculatePayoff(bettingData.no, totalPool)}`;
+            totalPoolDisplay.textContent = totalPool;
+            bettingChart.data.datasets[0].data = [bettingData.yes, bettingData.no];
+            bettingChart.update();
+            userPointsDisplay.textContent = userPoints;
+            let highestPossibleBet = 0;
+            betAmountButtons.forEach(button => {
+                const buttonValue = parseInt(button.dataset.value);
+                button.disabled = buttonValue > userPoints;
+                if (!button.disabled && buttonValue > highestPossibleBet) { highestPossibleBet = buttonValue; }
+            });
+            if (selectedBetAmount > userPoints) { selectedBetAmount = highestPossibleBet; }
+            if (userPoints >= 5 && selectedBetAmount === 0) { selectedBetAmount = 5; }
+            betAmountButtons.forEach(button => { button.classList.toggle('selected', parseInt(button.dataset.value) === selectedBetAmount); });
+            const selectedProposition = document.querySelector('input[name="proposition"]:checked').value;
+            placeBetButton.disabled = selectedBetAmount === 0;
+            if (selectedBetAmount > 0) { placeBetButton.textContent = `Bet ${selectedBetAmount} Points on '${selectedProposition.toUpperCase()}'`; }
+            else { placeBetButton.textContent = "Not Enough Points to Bet"; }
+        }
+        
+        function startCountdown() {
+            const countdownEl = document.getElementById('countdown-timer');
+            const deadline = new Date("2025-08-31T00:00:00Z").getTime();
+            const interval = setInterval(() => {
+                const now = new Date().getTime();
+                const distance = deadline - now;
+                if (distance < 0) { clearInterval(interval); countdownEl.textContent = "BETTING CLOSED"; placeBetButton.disabled = true; betAmountButtons.forEach(b => b.disabled = true); return; }
+                const days = Math.floor(distance / (1000 * 60 * 60 * 24));
+                const hours = Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+                const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
+                const seconds = Math.floor((distance % (1000 * 60)) / 1000);
+                countdownEl.textContent = `Bet closes in: ${days}d ${hours}h ${minutes}m ${seconds}s`;
+            }, 1000);
+        }
+
+        updateAllUI();
+    </script>
+</body>
+</html>

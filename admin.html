@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PoliSense Admin Panel</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f0f2f5; margin: 20px; }
+        .admin-container { max-width: 900px; margin: auto; background: #fff; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); padding: 25px; }
+        h1 { text-align: center; color: #0056b3; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 12px; border-bottom: 1px solid #ddd; text-align: left; }
+        th { background-color: #f8f9fa; }
+        .no-data { text-align: center; color: #888; padding: 20px; }
+        .bet-yes { color: #17a2b8; font-weight: bold; }
+        .bet-no { color: #dc3545; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div class="admin-container">
+        <h1>Betting Ledger</h1>
+        <table id="bet-history-table">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Bet Amount</th>
+                    <th>On</th>
+                    <th>Odds Received</th>
+                    <th>Points After Bet</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+        <div id="no-data-message" class="no-data" style="display: none;">No bets have been placed yet.</div>
+    </div>
+
+    <script>
+        window.onload = function() {
+            const betTableBody = document.querySelector("#bet-history-table tbody");
+            const noDataMessage = document.getElementById("no-data-message");
+
+            const betHistory = JSON.parse(localStorage.getItem('polisense_bet_history')) || [];
+
+            if (betHistory.length === 0) {
+                noDataMessage.style.display = 'block';
+            } else {
+                betHistory.slice().reverse().forEach(bet => {
+                    const row = betTableBody.insertRow();
+                    row.insertCell(0).textContent = bet.name;
+                    row.insertCell(1).textContent = bet.email;
+                    row.insertCell(2).textContent = bet.amount;
+
+                    const propositionCell = row.insertCell(3);
+                    propositionCell.textContent = bet.proposition.toUpperCase();
+                    propositionCell.className = bet.proposition === 'yes' ? 'bet-yes' : 'bet-no';
+                    
+                    row.insertCell(4).textContent = `x${bet.odds}`;
+                    
+                    // --- LOGIC CHANGE IS HERE ---
+                    // Read the historically accurate points from the bet record itself.
+                    row.insertCell(5).textContent = bet.pointsRemaining;
+                });
+            }
+        };
+    </script>
+</body>
+</html>
